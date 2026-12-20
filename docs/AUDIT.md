@@ -14,13 +14,25 @@ The whole app is one file. To satisfy yourself it does what it claims and nothin
 
 | Read | What you are checking |
 |---|---|
-| [`App.swift`](../App.swift) | At runtime the only thing it runs as root is `sudo -n /usr/bin/pmset -a disablesleep 0/1` (`setDisableSleep`). The one-time setup runs the bundled `grant.sh` as root through an `osascript` administrator prompt (`installGrantViaAuth`). No network calls. File writes: `UserDefaults`, plus a timestamp lease at `~/Library/Caches/Sleepless/lid-lease` while lid-closed mode is on. Shell strings: that one-time setup, and the crash watchdog in `startLeaseWatchdog`, whose only privileged command is `sudo -n /usr/bin/pmset -a disablesleep 0`. Temperatures are read without root from private IOKit HID die sensors (`ThermalSensor`), with the AppleSMC user client as fallback. |
+| [`App.swift`](../App.swift) | At runtime the only thing it runs as root is `sudo -n /usr/bin/pmset -a disablesleep 0/1` (`setDisableSleep`). The one-time setup runs the bundled `grant.sh` as root through an `osascript` administrator prompt (`installGrantViaAuth`). No network calls. File writes: `UserDefaults`, plus a timestamp lease at `~/Library/Caches/Sleepless/lid-lease-<UUID>` per lid-closed session through recovery. Shell strings: that one-time setup, and the crash watchdog in `startLeaseWatchdog`, whose only privileged command is `sudo -n /usr/bin/pmset -a disablesleep 0`. Temperatures are read without root from private IOKit HID die sensors (`ThermalSensor`), with the AppleSMC user client as fallback. |
 | [`sleepless.sudoers.template`](../sleepless.sudoers.template) / [`grant.sh`](../grant.sh) | The passwordless grant permits exactly those two fully-specified commands, no wildcards, installed `root:wheel 0440`. |
 | [`build.sh`](../build.sh) | `swiftc` + a hand-assembled, ad-hoc-signed bundle. No downloaded blobs, no install-time scripts baked into the binary. |
 | [`uninstall.sh`](../uninstall.sh) | Removes the app, the login item, and the sudoers drop-in, then proves `sudo -n pmset …` prompts again. |
 
 The single privileged file on your system is `/etc/sudoers.d/sleepless-disablesleep`. Read
 it, and `sudo rm` it any time to revoke everything.
+
+## Check the safety controls
+
+Run `tests/check-safety` from the checkout in a macOS desktop session. It compiles
+the app with simulated sensors, commands and assertions. The tests inject failures,
+so error logs are expected. Check the PASS/FAIL lines and exit status.
+
+For a supervised test, keep the lid open and run `tests/check-safety --hardware`.
+Confirm at the prompt. With macOS at Nominal and a sensor reading below 60°C, it
+sets a temporary threshold to the integer part of that reading and checks that
+IOKit releases the test process’s real idle assertion. It leaves the installed
+settings and lid mode alone. Neither check demonstrates physical sleep.
 
 ## Verify a release you downloaded (did not build)
 

@@ -67,7 +67,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 | 🔋 | **Nivel mínimo de batería** | Apagado automático al 5–50 % con batería (15 % por defecto). |
 | 🌡️ | **Protección térmica** | Apagado automático al alcanzar un límite de temperatura del SoC (60–95 °C, 80 °C por defecto) o un estado térmico de macOS (Serious por defecto). Muestra una gráfica de temperatura de 30 minutos. |
 | 🪫 | **Low Power Mode** | Se hace a un lado cuando LPM está activado, con batería. |
-| 🛟 | **A prueba de fallos** | Si Sleepless se cierra, falla o se cuelga, el modo de tapa cerrada se desactiva solo. |
+| 🛟 | **Recuperación** | Si el modo de tapa cerrada sigue activo tras un bloqueo, el vigilante vuelve a intentar desactivarlo. |
 | 🖥️ | **Sin adaptador** | Tapa cerrada, con batería. Sin monitor, sin enchufe HDMI. |
 | 🚀 | **Iniciar al iniciar sesión** | Opcional, desactivado por defecto. |
 | 🪶 | **Diminuto y nativo** | Un archivo de AppKit. Sin icono en el Dock, daemon ni kext. |
@@ -93,7 +93,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 ## Úsalo para
 
 - 🤖 Terminar trabajos nocturnos con la tapa cerrada: ejecuciones de agentes, compilaciones, renders, entrenamiento de ML.
-- 📡 Compartir tu punto de acceso desde la mochila.
+- 📡 Compartir tu punto de acceso.
 - ⬇️ Dejar en marcha descargas, subidas o copias de seguridad grandes.
 - 🖥️ Mantener accesible un servidor local o una sesión SSH.
 
@@ -104,7 +104,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 
 **Keep Mac awake** mantiene una aserción estándar de IOKit contra la suspensión por inactividad. No necesita permisos y macOS la libera en cuanto la app termina.
 
-**Allow lid closed** activa `pmset disablesleep` (el indicador `SleepDisabled` del kernel), vuelve a leerlo para que la barra de menús nunca mienta, y lo revierte en tu nivel mínimo de batería o límite térmico, en Low Power Mode, cuando el temporizador termina, al cerrar Sleepless o al reiniciar. Una app gráfica no puede escribir una contraseña, así que el instalador añade una regla de sudoers de alcance reducido para **exactamente dos comandos**:
+**Allow lid closed** activa `pmset disablesleep` (el indicador `SleepDisabled` del kernel), comprueba el valor e intenta revertirlo en tu nivel mínimo de batería o límite térmico, en Low Power Mode, cuando el temporizador termina, al cerrar Sleepless o al reiniciar. Una app gráfica no puede escribir una contraseña, así que el instalador añade una regla de sudoers de alcance reducido para **exactamente dos comandos**:
 
 ```
 <you> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
@@ -112,7 +112,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 
 - **No se puede ampliar.** sudoers coincide con los argumentos de forma literal, sin comodines.
 - **Nada que secuestrar.** Sin daemon ni ayudante con root. Llama directamente a `/usr/bin/pmset`.
-- **Vigilante de fallos.** Mientras Allow lid closed está activo, un pequeño bucle de shell sin privilegios vigila la app. Si la app muere o deja de responder durante 2 minutos, ejecuta `pmset -a disablesleep 0` con el mismo permiso y termina.
+- **Vigilante de fallos.** Si Sleepless se cierra o deja de actualizar la marca de tiempo durante 2 minutos, el vigilante repite `pmset -a disablesleep 0` hasta confirmar que el modo está desactivado.
 - **Siempre reversible.** Un reinicio, el nivel mínimo, el temporizador o `./uninstall.sh` (que demuestra que el permiso ha desaparecido).
 
 Verifica una descarga, sin necesidad de cuenta de Apple:
@@ -141,7 +141,7 @@ Esas usan aserciones de energía de macOS, que detienen el temporizador de inact
 <details>
 <summary><b>¿es seguro? ¿se sobrecalentará o agotará la batería?</b></summary>
 
-Es seguro para trabajo ligero y sin supervisión (descargas, sincronizaciones, un punto de acceso). Una carga sostenida y pesada con la tapa totalmente cerrada reduce el flujo de aire, así que usa el sentido común. El nivel mínimo de batería, los límites térmicos, el apagado automático en Low Power Mode y el temporizador lo detienen todos antes de que agote o sobrecaliente el Mac. Son medidas sin garantías: la ventilación es responsabilidad tuya.
+Si no puede leer el estado de la batería o si el límite térmico está activo y la medición tiene más de 30 segundos, Sleepless intenta desactivarse. Si falla, mantén la tapa abierta mientras vuelve a intentarlo. Otras apps pueden impedir el reposo. Mantén el Mac ventilado.
 </details>
 
 <details>

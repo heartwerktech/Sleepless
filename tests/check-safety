@@ -1,0 +1,18 @@
+#!/bin/bash
+# Run from a macOS desktop session. --hardware briefly holds a real idle assertion.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1-}" in
+  "") ;;
+  --hardware) [[ -t 0 ]] || { echo "Run the hardware check interactively." >&2; exit 2; }
+    read -r -p "Keep the lid open. Test a temporary idle assertion with live sensors? [y/N] " answer
+    [[ "$answer" == y ]] || exit 2 ;;
+  *) echo "Usage: tests/check-safety [--hardware]" >&2; exit 2 ;;
+esac
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# Swift private access is file-scoped. Replace only the entry point in a temporary copy.
+sed '/^@main$/,$d' App.swift > "$work/Check.swift"
+cat tests/Safety.swift >> "$work/Check.swift"
+swiftc -parse-as-library -warnings-as-errors "$work/Check.swift" -o "$work/check"
+"$work/check" "${1-}"

@@ -13,9 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (Fair / Serious / Critical / Off, default Serious) turn Sleepless off and refuse to turn
   it on while tripped. The popover shows a 30-minute temperature graph and a risk badge
   that explains, on hover, that the limits are best-effort.
-- Crash safety for lid-closed mode. Quitting, SIGTERM/SIGINT/SIGHUP, a crash, or a hang
-  of more than 2 minutes restores `pmset -a disablesleep 0`. A small unprivileged shell
-  watchdog does this with the existing grant; it runs only while lid-closed mode is on.
+- A watchdog starts before lid-closed mode. If the app exits or its lease goes stale
+  for 2 minutes, the watchdog retries `pmset -a disablesleep 0` until it confirms restoration.
+
+### Fixed
+- Unreadable battery status and temperature samples older than 30 seconds now block
+  keep-awake. The sample deadline applies when the temperature limit is enabled.
+- Failed stops retain the affected controls and retry even after cooling. Sleepless
+  reports success only after release and no longer reactivates idle prevention on refresh.
 
 ### Changed
 - Two switches instead of one. **Keep Mac awake** blocks idle sleep with a standard IOKit
@@ -25,7 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The auto-off timer is a slider with Off / 15m / 30m / 1h / 2h / 4h / 8h.
 - The menu-bar icon shows a steaming outline cup while awake and a solid steaming cup
   while lid-closed mode is on.
-- Redesigned popover with one card per control.
+- Choose Blue or Gray in the popover footer. Sleepless remembers the appearance.
+- The glass popover groups the two switches and shows the live temperature
+  separately from the cutoff. Click a slider label to jump to that setting.
+  Shorter displays get a compact layout. Reduce Motion replaces spring effects with fades.
 
 ## [1.2.7] - 2026-06-03
 

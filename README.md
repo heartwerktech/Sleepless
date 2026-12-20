@@ -67,7 +67,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 | 🔋 | **Battery floor** | Auto-off at 5–50% on battery (default 15%). |
 | 🌡️ | **Thermal protection** | Auto-off at a SoC temperature limit (60–95 °C, default 80 °C) or a macOS thermal state (default Serious). Shows a 30-minute temperature graph. |
 | 🪫 | **Low Power Mode** | Steps aside when LPM is on, on battery. |
-| 🛟 | **Crash-safe** | If Sleepless quits, crashes or hangs, lid-closed mode turns itself back off. |
+| 🛟 | **Crash recovery** | A watchdog retries if lid mode stays on after a crash or freeze. |
 | 🖥️ | **No dongle** | Lid closed, on battery. No monitor, no HDMI plug. |
 | 🚀 | **Launch at login** | Optional, off by default. |
 | 🪶 | **Tiny + native** | One AppKit file. No Dock icon, daemon, or kext. |
@@ -93,7 +93,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 ## Use it to
 
 - 🤖 Finish overnight jobs lid-closed: agent runs, builds, renders, ML training.
-- 📡 Share a hotspot from your bag.
+- 📡 Share a hotspot.
 - ⬇️ Leave big downloads, uploads, or backups running.
 - 🖥️ Keep a local server or SSH session reachable.
 
@@ -104,7 +104,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 
 **Keep Mac awake** holds a standard IOKit idle-sleep assertion, which needs no permission and macOS drops the moment the app exits.
 
-**Allow lid closed** toggles `pmset disablesleep` (the kernel's `SleepDisabled` flag), reads it back so the menu bar never lies, and reverts it at your battery floor or thermal limit, in Low Power Mode, when the timer ends, when Sleepless quits, or on reboot. A GUI app can't type a password, so the installer adds a scoped sudoers rule for **exactly two commands**:
+**Allow lid closed** toggles `pmset disablesleep` (the kernel's `SleepDisabled` flag), reads it back and tries to restore normal sleep at your battery floor or thermal limit, in Low Power Mode, when the timer ends, when Sleepless quits, or on reboot. A GUI app can't type a password, so the installer adds a scoped sudoers rule for **exactly two commands**:
 
 ```
 <you> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
@@ -112,7 +112,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 
 - **Can't be widened.** sudoers matches arguments literally, no wildcards.
 - **Nothing to hijack.** No daemon, no root helper. It calls `/usr/bin/pmset` directly.
-- **Crash watchdog.** While lid closed is on, a small unprivileged shell loop watches the app. If the app dies or stops responding for 2 minutes, it runs `pmset -a disablesleep 0` with the same grant and exits.
+- **Crash watchdog.** If Sleepless exits or misses lease updates for 2 minutes, the watchdog retries `pmset -a disablesleep 0` until it confirms lid mode is off.
 - **Always reversible.** Reboot, the floor, the timer, or `./uninstall.sh` (which proves the grant is gone).
 
 Verify a download, no Apple account needed:
@@ -141,7 +141,7 @@ Those use macOS power assertions, which stop the idle timer but can't override t
 <details>
 <summary><b>Is it safe? Will it overheat or drain the battery?</b></summary>
 
-It is safe for light unattended work (downloads, syncs, a hotspot). Heavy sustained load with the lid fully shut reduces airflow, so use judgement. The battery floor, thermal limits, Low Power Mode auto-off, and the timer all stop it before it drains or overheats the Mac. They are best-effort: ventilation is your responsibility.
+An unreadable battery status or a temperature sample over 30 seconds old with the temperature limit enabled triggers a stop. If the stop fails, keep the lid open while Sleepless retries. Other apps can still prevent sleep. Keep the Mac ventilated.
 </details>
 
 <details>

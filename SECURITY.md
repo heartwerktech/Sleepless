@@ -26,12 +26,12 @@ sudo pmset -a disablesleep 0   # restore normal sleep
 sets the kernel's `SleepDisabled` flag, which you can observe yourself:
 
 ```
-pmset -g | grep SleepDisabled   # 1 = on, 0/absent = off
+pmset -g   # SleepDisabled 1 = on, 0 or absent in a complete report = off
 ```
 
 Because it is undocumented, Apple could change or remove it in a future macOS. Sleepless
-reads the live value back after every toggle, so the menu-bar state always reflects
-reality rather than assuming the command worked.
+checks the live value after a toggle. A failed query, empty response or malformed flag
+cannot confirm restoration. Keep the lid open while Sleepless retries.
 
 ## The passwordless grant — exactly what it permits
 
@@ -56,12 +56,13 @@ Consequences you can rely on:
   grant cannot be widened by appending flags.
 - The app calls `sudo` with an **argv array**, not a shell string
   (`Process.arguments` in `App.swift`), so that call has no word-splitting surface.
-- The crash watchdog is the one shell the app keeps running. While lid-closed mode is on, the app starts a
+- Before enabling lid-closed mode, the app starts a
   `/bin/sh -c` loop from a script compiled into the binary. The process ID and lease path
   are passed as positional arguments, never spliced into the script. It runs as your user,
   and the only privileged command it can run is `sudo -n /usr/bin/pmset -a disablesleep 0`,
-  the off half of the same grant. It exits when the app removes its lease file, or after
-  restoring sleep.
+  the off half of the same grant. On process death or a 2-minute lapse in lease
+  updates, it retries every 30 seconds until readback confirms restoration or its
+  session lease disappears. A missing grant can prevent recovery.
 - The one-time setup is the other shell. The first time you turn on lid closed without the
   grant, the app runs the bundled `grant.sh` as root through `osascript … with administrator
   privileges`, after macOS asks you to authenticate. It only installs the sudoers drop-in.
@@ -87,15 +88,16 @@ you can toggle `sudo pmset -a disablesleep 1/0` manually instead and skip the gr
 for Sleepless to leave your Mac permanently unable to sleep. Verify it yourself: toggle on,
 reboot, then `pmset -g | grep SleepDisabled` should read `0`.
 
-Sleepless adds a second belt-and-suspenders: a **battery-floor auto-off** (default 15%)
-that flips the flag back to `0` while the Mac is awake and discharging, so a forgotten
-"on" state can't drain the battery to empty. If the app crashes, or hangs for 2 minutes,
-while lid-closed mode is on, the watchdog above flips it back to `0` as well.
+The **battery floor** defaults to 15%. An unreadable power source or missing charge
+level on battery blocks activation and triggers a stop. A failed idle assertion release
+or unconfirmed lid restore leaves the stop pending, even after the Mac cools.
+Releasing both controls lets macOS decide when to sleep. Other apps can keep it awake.
 
 Thermal protection reads CPU die temperatures through private IOKit HID calls loaded at
 runtime, with the undocumented AppleSMC user client as a fallback. Both are read-only and need
-no root, but Apple could change or remove them. If no sensor can be read, the cutoff falls
-back to the macOS thermal state (Serious or worse).
+no root, but Apple could change or remove them. With the temperature limit enabled,
+a completed sample with no usable reading falls back to macOS Serious or worse.
+If sampling stalls for over 30 seconds, the app rejects the old reading and stops.
 
 ## Code signing, notarization, and Gatekeeper
 

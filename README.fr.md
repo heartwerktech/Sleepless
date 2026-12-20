@@ -67,7 +67,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 | 🔋 | **Plancher de batterie** | Extinction automatique entre 5 et 50 % sur batterie (15 % par défaut). |
 | 🌡️ | **Protection thermique** | Extinction automatique à une limite de température du SoC (60–95 °C, 80 °C par défaut) ou à un état thermique macOS (Serious par défaut). Affiche un graphique de température sur 30 minutes. |
 | 🪫 | **Mode Économie d'énergie** | S'efface quand le mode Économie d'énergie est actif, sur batterie. |
-| 🛟 | **Résistant aux plantages** | Si Sleepless quitte, plante ou se fige, le mode capot fermé se désactive tout seul. |
+| 🛟 | **Récupération** | Si le mode capot fermé reste actif après un plantage, le processus de surveillance réessaie de le désactiver. |
 | 🖥️ | **Sans dongle** | Capot fermé, sur batterie. Sans moniteur, sans fiche HDMI. |
 | 🚀 | **Lancer à l'ouverture de session** | Optionnel, désactivé par défaut. |
 | 🪶 | **Minuscule et native** | Un seul fichier AppKit. Sans icône dans le Dock, démon ni kext. |
@@ -93,7 +93,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 ## À utiliser pour
 
 - 🤖 Terminer une tâche nocturne capot fermé : exécutions d'agents, compilations, rendus, entraînement ML.
-- 📡 Partager un point d'accès depuis votre sac.
+- 📡 Partager un point d'accès.
 - ⬇️ Laisser tourner de gros téléchargements, envois ou sauvegardes.
 - 🖥️ Garder un serveur local ou une session SSH joignable.
 
@@ -104,7 +104,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 
 **Keep Mac awake** maintient une assertion IOKit standard contre la veille d'inactivité. Elle ne demande aucune autorisation et macOS la libère dès que l'application se termine.
 
-**Allow lid closed** bascule `pmset disablesleep` (le drapeau `SleepDisabled` du noyau), le relit pour que la barre des menus ne mente jamais, et le rétablit à votre plancher de batterie ou limite thermique, en mode Économie d'énergie, à la fin de la minuterie, quand Sleepless quitte ou au redémarrage. Une application graphique ne peut pas saisir de mot de passe, alors l'installateur ajoute une règle sudoers au périmètre strict pour **exactement deux commandes** :
+**Allow lid closed** bascule `pmset disablesleep` (le drapeau `SleepDisabled` du noyau), vérifie sa valeur et tente de le rétablir à votre plancher de batterie ou limite thermique, en mode Économie d'énergie, à la fin de la minuterie, quand Sleepless quitte ou au redémarrage. Une application graphique ne peut pas saisir de mot de passe, alors l'installateur ajoute une règle sudoers au périmètre strict pour **exactement deux commandes** :
 
 ```
 <you> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
@@ -112,7 +112,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 
 - **Impossible à élargir.** sudoers compare les arguments littéralement, sans jokers.
 - **Rien à détourner.** Pas de démon, pas d'assistant root. Elle appelle `/usr/bin/pmset` directement.
-- **Surveillance des plantages.** Tant que Allow lid closed est actif, une petite boucle shell sans privilèges surveille l'application. Si l'application meurt ou ne répond plus pendant 2 minutes, la boucle exécute `pmset -a disablesleep 0` avec la même autorisation, puis se termine.
+- **Surveillance des plantages.** Si Sleepless quitte ou ne renouvelle pas son horodatage pendant 2 minutes, le processus de surveillance répète `pmset -a disablesleep 0` jusqu’à confirmation de la désactivation.
 - **Toujours réversible.** Le redémarrage, le plancher, la minuterie ou `./uninstall.sh` (qui prouve que l'autorisation a disparu).
 
 Vérifiez un téléchargement, sans compte Apple :
@@ -141,7 +141,7 @@ Ces outils utilisent les assertions d'alimentation de macOS, qui arrêtent la mi
 <details>
 <summary><b>Est-ce sûr ? Va-t-il surchauffer ou vider la batterie ?</b></summary>
 
-C'est sûr pour des tâches légères et sans surveillance (téléchargements, synchronisations, point d'accès). Une charge soutenue et intense capot complètement fermé réduit la circulation de l'air, alors faites preuve de jugement. Le plancher de batterie, les limites thermiques, l'extinction automatique en mode Économie d'énergie et la minuterie l'arrêtent tous avant qu'il ne vide ou ne surchauffe le Mac. Ce sont des protections sans garantie : la ventilation reste votre responsabilité.
+Si l’état de la batterie est illisible ou si la limite thermique est active et que la mesure date de plus de 30 secondes, Sleepless tente de se désactiver. En cas d’échec, gardez le capot ouvert pendant les nouvelles tentatives. D’autres apps peuvent empêcher la veille. Veillez à bien ventiler le Mac.
 </details>
 
 <details>

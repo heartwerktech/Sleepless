@@ -67,7 +67,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 | 🔋 | **Akku-Mindeststand** | Auto-Abschaltung bei 5–50 % im Akkubetrieb (Standard 15 %). |
 | 🌡️ | **Hitzeschutz** | Auto-Abschaltung bei einem SoC-Temperaturlimit (60–95 °C, Standard 80 °C) oder einem macOS-Thermalzustand (Standard Serious). Zeigt einen 30-Minuten-Temperaturverlauf. |
 | 🪫 | **Low Power Mode** | Tritt zur Seite, wenn LPM im Akkubetrieb aktiv ist. |
-| 🛟 | **Absturzsicher** | Beendet sich Sleepless, stürzt es ab oder hängt es, schaltet sich der Deckel-zu-Modus wieder aus. |
+| 🛟 | **Absturzschutz** | Bleibt der Deckelmodus nach einem Absturz oder Hänger aktiv, versucht der Wächter erneut, ihn abzuschalten. |
 | 🖥️ | **Kein Dongle** | Deckel geschlossen, im Akkubetrieb. Kein Monitor, kein HDMI-Stecker. |
 | 🚀 | **Beim Anmelden starten** | Optional, standardmäßig aus. |
 | 🪶 | **Winzig und nativ** | Eine AppKit-Datei. Kein Dock-Symbol, kein Daemon, keine kext. |
@@ -93,7 +93,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 ## Setze es ein, um
 
 - 🤖 Lange Jobs bei geschlossenem Deckel zu Ende zu bringen: Agenten-Läufe, Builds, Renders, ML-Training.
-- 📡 Einen Hotspot aus deiner Tasche zu teilen.
+- 📡 Einen Hotspot zu teilen.
 - ⬇️ Große Downloads, Uploads oder Backups weiterlaufen zu lassen.
 - 🖥️ Einen lokalen Server oder eine SSH-Sitzung erreichbar zu halten.
 
@@ -104,7 +104,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 
 **Keep Mac awake** hält eine normale IOKit-Assertion gegen den Ruhezustand im Leerlauf. Sie braucht keine Berechtigung, und macOS gibt sie frei, sobald die App endet.
 
-**Allow lid closed** schaltet `pmset disablesleep` um (das `SleepDisabled`-Flag des Kernels), liest es zurück, sodass die Menüleiste nie lügt, und setzt es bei deinem Akku-Mindeststand oder Temperaturlimit, im Low Power Mode, beim Ablaufen des Timers, beim Beenden von Sleepless oder beim Neustart zurück. Eine GUI-App kann kein Passwort eintippen, deshalb fügt das Installationsprogramm eine eng gefasste sudoers-Regel für **genau zwei Befehle** hinzu:
+**Allow lid closed** schaltet `pmset disablesleep` um (das `SleepDisabled`-Flag des Kernels), prüft den Wert und setzt ihn nach Möglichkeit bei deinem Akku-Mindeststand oder Temperaturlimit, im Low Power Mode, beim Ablaufen des Timers, beim Beenden von Sleepless oder beim Neustart zurück. Eine GUI-App kann kein Passwort eintippen, deshalb fügt das Installationsprogramm eine eng gefasste sudoers-Regel für **genau zwei Befehle** hinzu:
 
 ```
 <you> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
@@ -112,7 +112,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 
 - **Lässt sich nicht ausweiten.** sudoers gleicht Argumente wörtlich ab, ohne Platzhalter.
 - **Nichts zum Kapern.** Kein Daemon, kein Root-Helfer. Es ruft `/usr/bin/pmset` direkt auf.
-- **Absturz-Wächter.** Solange Allow lid closed aktiv ist, überwacht eine kleine Shell-Schleife ohne Root-Rechte die App. Stirbt die App oder reagiert sie 2 Minuten lang nicht, führt die Schleife mit derselben Berechtigung `pmset -a disablesleep 0` aus und beendet sich.
+- **Absturz-Wächter.** Wenn Sleepless endet oder die Zeitmarke 2 Minuten lang nicht erneuert, wiederholt der Wächter `pmset -a disablesleep 0`, bis der Deckelmodus nachweislich aus ist.
 - **Immer reversibel.** Neustart, der Mindeststand, der Timer oder `./uninstall.sh` (das belegt, dass die Berechtigung weg ist).
 
 Einen Download überprüfen, kein Apple-Konto nötig:
@@ -141,7 +141,7 @@ Diese nutzen die Power Assertions von macOS, die den Leerlauf-Timer stoppen, abe
 <details>
 <summary><b>Ist es sicher? Überhitzt es oder zieht es den Akku leer?</b></summary>
 
-Für leichte, unbeaufsichtigte Arbeit (Downloads, Synchronisierungen, einen Hotspot) ist es sicher. Schwere Dauerlast bei ganz geschlossenem Deckel verringert den Luftstrom, geh also mit Augenmaß vor. Der Akku-Mindeststand, die Temperaturlimits, die Auto-Abschaltung im Low Power Mode und der Timer stoppen es alle, bevor es den Mac leerzieht oder überhitzt. Das geschieht nach bestem Bemühen: Für die Belüftung bist du verantwortlich.
+Bei unlesbarem Akkustatus oder bei aktivem Temperaturlimit und einem über 30 Sekunden alten Messwert versucht Sleepless, sich abzuschalten. Lass den Deckel bei einem Fehler während der weiteren Versuche offen. Andere Apps können den Ruhezustand verhindern. Sorge für gute Belüftung.
 </details>
 
 <details>

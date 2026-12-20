@@ -69,7 +69,7 @@ brew install --cask aboudjem/tap/sleepless
 | 🔋 | **电量下限** | 电池供电时在 5–50% 自动关闭（默认 15%）。 |
 | 🌡️ | **温度保护** | 达到 SoC 温度上限（60–95 °C，默认 80 °C）或 macOS 热状态（默认 Serious）时自动关闭。显示 30 分钟温度曲线。 |
 | 🪫 | **Low Power Mode** | 电池供电下若 LPM 开启，自动让位。 |
-| 🛟 | **崩溃保护** | Sleepless 退出、崩溃或卡死时，合盖模式会自动关闭。 |
+| 🛟 | **崩溃保护** | 应用崩溃或卡死后，如果合盖模式仍然开启，看门狗会重试关闭。 |
 | 🖥️ | **无需转接** | 合盖、电池供电即可。不用显示器，不用 HDMI 插头。 |
 | 🚀 | **登录时启动** | 可选，默认关闭。 |
 | 🪶 | **小巧且原生** | 一个 AppKit 文件。无 Dock 图标、守护进程或 kext。 |
@@ -95,7 +95,7 @@ brew install --cask aboudjem/tap/sleepless
 ## 用它来……
 
 - 🤖 合盖跑完通宵任务：智能体运行、构建、渲染、ML 训练。
-- 📡 从包里共享一个热点。
+- 📡 共享一个热点。
 - ⬇️ 让大文件下载、上传或备份继续运行。
 - 🖥️ 让本地服务器或 SSH 会话保持可达。
 
@@ -106,7 +106,7 @@ brew install --cask aboudjem/tap/sleepless
 
 **Keep Mac awake** 持有一个标准的 IOKit 空闲睡眠断言，无需任何权限，应用一退出 macOS 就会释放它。
 
-**Allow lid closed** 切换 `pmset disablesleep`（内核的 `SleepDisabled` 标志），把它读回来让菜单栏绝不撒谎，并在到达你的电量下限或温度上限、进入 Low Power Mode、定时器结束、Sleepless 退出或重启时把它还原。GUI 应用没法输入密码，所以安装程序会加一条范围严格限定的 sudoers 规则，**只允许两条命令**：
+**Allow lid closed** 切换 `pmset disablesleep`（内核的 `SleepDisabled` 标志），检查设置值，并尝试在到达你的电量下限或温度上限、进入 Low Power Mode、定时器结束、Sleepless 退出或重启时把它还原。GUI 应用没法输入密码，所以安装程序会加一条范围严格限定的 sudoers 规则，**只允许两条命令**：
 
 ```
 <you> ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1
@@ -114,7 +114,7 @@ brew install --cask aboudjem/tap/sleepless
 
 - **无法被放宽。** sudoers 按字面匹配参数，没有通配符。
 - **没有可劫持的东西。** 没有守护进程，也没有 root 辅助程序。它直接调用 `/usr/bin/pmset`。
-- **崩溃看门狗。** Allow lid closed 开启期间，一个无特权的小 shell 循环会盯着应用。应用一旦退出或 2 分钟无响应，它就用同一条授权执行 `pmset -a disablesleep 0`，然后退出。
+- **崩溃看门狗。** 如果 Sleepless 退出或连续 2 分钟未更新时间戳，看门狗会重复执行 `pmset -a disablesleep 0`，直到确认合盖模式已关闭。
 - **始终可逆。** 重启、电量下限、定时器，或 `./uninstall.sh`（它会证明授权已经清除）。
 
 验证一个下载，无需 Apple 账户：
@@ -143,7 +143,7 @@ gh attestation verify Sleepless-*.zip -R Aboudjem/Sleepless
 <details>
 <summary><b>合盖运行安全吗？会过热或耗光电池吗？</b></summary>
 
-对于下载、同步、共享热点这类轻量、无人看管的任务来说是安全的。完全合盖下长时间高负载会限制散热气流，所以请自己掂量。电量下限、温度上限、Low Power Mode 自动关闭和定时器都会在 Mac 电量见底或过热之前把它停下来。这些都是尽力而为，通风要靠你自己负责。
+如果无法读取电池状态，或已启用温度上限但测量数据超过 30 秒，Sleepless 会尝试恢复正常睡眠。如果失败，请在重试期间保持开盖。其他应用仍可能阻止睡眠。请保持 Mac 通风。
 </details>
 
 <details>
