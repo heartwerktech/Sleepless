@@ -65,7 +65,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 | 💻 | **Allow lid closed** | Segundo interruptor opcional para `pmset disablesleep`. |
 | ⏲️ | **Temporizador de apagado** | Apagado, 15 min, 30 min, 1 h, 2 h, 4 h u 8 h con cuenta atrás en vivo, y luego se apaga. |
 | 🔋 | **Nivel mínimo de batería** | Apagado automático al 5–50 % con batería (15 % por defecto). |
-| 🌡️ | **Protección térmica** | Apagado automático al alcanzar un límite de temperatura del SoC (60–95 °C, 80 °C por defecto) o un estado térmico de macOS (Serious por defecto). Muestra una gráfica de temperatura de 30 minutos. |
+| 🌡️ | **Protección térmica** | Apagado automático al alcanzar un límite de temperatura del SoC (60–95 °C, 80 °C por defecto) o un estado térmico de macOS (Serious por defecto). Muestra la temperatura y el uso total de la CPU durante los últimos 30 minutos. |
 | 🪫 | **Low Power Mode** | Se hace a un lado cuando LPM está activado, con batería. |
 | 🛟 | **Recuperación** | Si el modo de tapa cerrada sigue activo tras un bloqueo, el vigilante vuelve a intentar desactivarlo. |
 | 🖥️ | **Sin adaptador** | Tapa cerrada, con batería. Sin monitor, sin enchufe HDMI. |
@@ -75,7 +75,7 @@ Luego haz clic en la taza de la barra de menús, activa **Allow lid closed** y c
 **Glifo de la barra de menús:** taza sobre platillo = apagado · taza humeante = despierto · taza humeante rellena = tapa cerrada permitida · con un punto = tapa cerrada con batería (apagado automático en vivo).
 
 > [!WARNING]
-> La protección térmica es una red de seguridad sin garantías. La ventilación y unos límites seguros son responsabilidad tuya: nunca lo uses con la tapa cerrada dentro de una bolsa o sobre una superficie blanda. Pasa el puntero sobre la etiqueta de riesgo de la ventana emergente para ver los detalles.
+> La protección térmica es una red de seguridad sin garantías. La ventilación y unos límites seguros son responsabilidad tuya: nunca lo uses con la tapa cerrada dentro de una bolsa o sobre una superficie blanda. Pasa el puntero sobre **Limits** en la ventana emergente para ver los detalles.
 
 ## Sleepless frente a las alternativas
 

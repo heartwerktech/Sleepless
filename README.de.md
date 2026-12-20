@@ -65,7 +65,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 | 💻 | **Allow lid closed** | Optionaler zweiter Schalter für `pmset disablesleep`. |
 | ⏲️ | **Abschalt-Timer** | Aus, 15 min, 30 min, 1 h, 2 h, 4 h oder 8 h mit laufendem Countdown, danach aus. |
 | 🔋 | **Akku-Mindeststand** | Auto-Abschaltung bei 5–50 % im Akkubetrieb (Standard 15 %). |
-| 🌡️ | **Hitzeschutz** | Auto-Abschaltung bei einem SoC-Temperaturlimit (60–95 °C, Standard 80 °C) oder einem macOS-Thermalzustand (Standard Serious). Zeigt einen 30-Minuten-Temperaturverlauf. |
+| 🌡️ | **Hitzeschutz** | Auto-Abschaltung bei einem SoC-Temperaturlimit (60–95 °C, Standard 80 °C) oder einem macOS-Thermalzustand (Standard Serious). Zeigt Temperatur und gesamte CPU-Auslastung der letzten 30 Minuten. |
 | 🪫 | **Low Power Mode** | Tritt zur Seite, wenn LPM im Akkubetrieb aktiv ist. |
 | 🛟 | **Absturzschutz** | Bleibt der Deckelmodus nach einem Absturz oder Hänger aktiv, versucht der Wächter erneut, ihn abzuschalten. |
 | 🖥️ | **Kein Dongle** | Deckel geschlossen, im Akkubetrieb. Kein Monitor, kein HDMI-Stecker. |
@@ -75,7 +75,7 @@ Klicke dann auf die Tasse in der Menüleiste, schalte **Allow lid closed** ein u
 **Menüleisten-Glyph:** Tasse auf Untertasse = aus · dampfende Tasse = wach · gefüllte dampfende Tasse = Deckel geschlossen erlaubt · dazu ein Punkt = Deckel geschlossen im Akkubetrieb (Auto-Abschaltung aktiv).
 
 > [!WARNING]
-> Der Hitzeschutz ist ein Sicherheitsnetz nach bestem Bemühen, keine Garantie. Für Belüftung und sichere Limits bist du selbst verantwortlich: Betreibe den Mac nie mit geschlossenem Deckel in einer Tasche oder auf weichem Untergrund. Fahre im Popover über das Risiko-Badge, um Details zu sehen.
+> Der Hitzeschutz ist ein Sicherheitsnetz nach bestem Bemühen, keine Garantie. Für Belüftung und sichere Limits bist du selbst verantwortlich: Betreibe den Mac nie mit geschlossenem Deckel in einer Tasche oder auf weichem Untergrund. Bewege den Mauszeiger im Popover auf **Limits**, um Details zu sehen.
 
 ## Sleepless im Vergleich zu den Alternativen
 

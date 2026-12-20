@@ -140,6 +140,16 @@ private typealias LiveSensor = ThermalSensor
         }
 
         let info = ProcessInfo.processInfo
+        let baseline: [integer_t] = [100, 400, 200, 30]
+        precondition(cpuUsage(from: nil, to: baseline) == nil)
+        precondition(cpuUsage(from: baseline, to: nil) == nil)
+        precondition(cpuUsage(from: baseline, to: baseline) == nil)
+        precondition(cpuUsage(from: baseline, to: [100, 400, 300, 30]) == 0)
+        precondition(cpuUsage(from: baseline, to: [110, 415, 270, 35]) == 30)
+        precondition(cpuUsage(from: baseline, to: [110, 420, 200, 30]) == 100)
+        precondition(cpuUsage(from: [-1, 0, 0, 0], to: [1, 0, 6, 0]) == 25)
+        print("PASS: combined CPU usage, idle, saturation, counter wrap and unavailable samples")
+
         for limit in thermalStopTemps {
             app.thermalCutoffTempC = limit
             for stateLimit in thermalStateStops {
@@ -223,7 +233,7 @@ private typealias LiveSensor = ThermalSensor
         app.tick(45)
         check(!app.anyAwake && notification.contains("Battery status"), "fail closed on pmset error even with output")
         batteryExit = 0
-        app.thermalHistory = [ThermalSample(date: Date().addingTimeInterval(-300), tempC: 45, state: .nominal)]
+        app.thermalHistory = [ThermalSample(date: Date().addingTimeInterval(-300), tempC: 45, state: .nominal, cpuPercent: nil)]
         app.thermalSensor.sample = 90
         check(app.safetyBlockReason() != nil, "reject a five-minute-old cool sample when the sensor is hot")
         app.setIdleAssertion(true)
@@ -311,12 +321,20 @@ private typealias LiveSensor = ThermalSensor
         ui.statusItem = NSStatusItem()
         ui.setIdleAssertion(false)
         var gray = false
-        for height: CGFloat in [800, 600, 450] {
+        for height: CGFloat in [800, 700, 600, 450] {
             let controller = ui.makeContentController(maxHeight: height)
             ui.popover.contentViewController = controller
-            precondition(controller.view.frame.height <= height)
+            ui.popover.contentSize = controller.view.frame.size
+            ui.applyUI(lidOn: false)
+            let collapsed = ui.popover.contentSize
+            precondition(collapsed.height <= height && ui.settings.isHidden)
+            precondition(!ui.thermalGraph.isHiddenOrHasHiddenAncestor && ui.timerSlider.isHiddenOrHasHiddenAncestor)
             let root = (controller.view as? NSScrollView)?.documentView ?? controller.view
-            let style = root.subviews.compactMap { $0 as? NSSegmentedControl }.first!
+            ui.settingsButton.performClick(nil)
+            precondition(!ui.settings.isHidden && ui.popover.contentSize.height > collapsed.height)
+            precondition(ui.popover.contentSize.height <= height && ui.settings.frame.maxY <= root.frame.height)
+            precondition((controller.view is NSScrollView) == (root.frame.height > height))
+            let style = ui.settings.subviews.compactMap { $0 as? NSSegmentedControl }.first!
             precondition(root.usesGrayGlass == gray && style.selectedSegment == (gray ? 1 : 0))
             gray.toggle()
             style.selectedSegment = gray ? 1 : 0
@@ -332,9 +350,29 @@ private typealias LiveSensor = ThermalSensor
                     if slider === ui.thermalStateSlider { precondition(ui.thermalStateCutoff == thermalStateStops[value]) }
                 }
             }
+            ui.setIdleAssertion(true)
+            ui.startKeepAwakeTimer(minutes: 15)
+            let deadline = ui.timerEndDate
+            ui.settingsButton.performClick(nil)
+            precondition(ui.settings.isHidden && ui.popover.contentSize == collapsed && root.frame.size == collapsed)
+            precondition(!ui.countdownLabel.stringValue.isEmpty && ui.timerEndDate == deadline)
+            ui.turnEverythingOff()
+            precondition(ui.countdownLabel.stringValue.isEmpty)
         }
+        print("PASS: settings expand and collapse without hiding the graphs or restarting the timer")
         print("PASS: glass appearance changes in place and survives rebuilding the popover")
         print("PASS: slider settings in full, compact and scrolling popovers")
+        let readings = ui.thermalGraph.subviews.compactMap { $0 as? NSTextField }
+        let sample = ThermalSample(date: Date(), tempC: nil, state: .fair, cpuPercent: 38)
+        ui.thermalGraph.update(samples: [sample], cutoff: 85, liveState: .fair)
+        precondition(readings.contains { $0.stringValue.contains("38%") })
+        precondition(readings.contains { $0.stringValue.contains("—") && $0.stringValue.contains("Fair") })
+        let stale = ThermalSample(date: Date().addingTimeInterval(-60), tempC: 61, state: .fair, cpuPercent: 38)
+        ui.thermalGraph.update(samples: [stale], cutoff: 85, liveState: .nominal)
+        precondition(readings.allSatisfy { $0.stringValue.hasPrefix("—") })
+        print("PASS: CPU remains visible without a temperature and stale readings are hidden")
+
+        ui.settingsButton.performClick(nil)
         ui.appendThermalSample(tempC: 85)
         ui.setIdleAssertion(true)
         ui.thermalSlider.doubleValue = Double(thermalStopTemps.firstIndex(of: 85)!)

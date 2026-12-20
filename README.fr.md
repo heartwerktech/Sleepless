@@ -65,7 +65,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 | 💻 | **Allow lid closed** | Second interrupteur optionnel pour `pmset disablesleep`. |
 | ⏲️ | **Minuterie d'extinction automatique** | Arrêt, 15 min, 30 min, 1 h, 2 h, 4 h ou 8 h avec compte à rebours en direct, puis extinction. |
 | 🔋 | **Plancher de batterie** | Extinction automatique entre 5 et 50 % sur batterie (15 % par défaut). |
-| 🌡️ | **Protection thermique** | Extinction automatique à une limite de température du SoC (60–95 °C, 80 °C par défaut) ou à un état thermique macOS (Serious par défaut). Affiche un graphique de température sur 30 minutes. |
+| 🌡️ | **Protection thermique** | Extinction automatique à une limite de température du SoC (60–95 °C, 80 °C par défaut) ou à un état thermique macOS (Serious par défaut). Affiche la température et l’utilisation globale du processeur sur les 30 dernières minutes. |
 | 🪫 | **Mode Économie d'énergie** | S'efface quand le mode Économie d'énergie est actif, sur batterie. |
 | 🛟 | **Récupération** | Si le mode capot fermé reste actif après un plantage, le processus de surveillance réessaie de le désactiver. |
 | 🖥️ | **Sans dongle** | Capot fermé, sur batterie. Sans moniteur, sans fiche HDMI. |
@@ -75,7 +75,7 @@ Cliquez ensuite sur la tasse dans la barre des menus, activez **Allow lid closed
 **Glyphe de la barre des menus :** tasse sur soucoupe = arrêt · tasse fumante = éveillé · tasse fumante pleine = capot fermé autorisé · avec un point = capot fermé sur batterie (extinction automatique active).
 
 > [!WARNING]
-> La protection thermique est un filet de sécurité sans garantie. La ventilation et des limites sûres relèvent de votre responsabilité : ne l'utilisez jamais capot fermé dans un sac ou sur une surface molle. Survolez le badge de risque dans la fenêtre contextuelle pour les détails.
+> La protection thermique est un filet de sécurité sans garantie. La ventilation et des limites sûres relèvent de votre responsabilité : ne l'utilisez jamais capot fermé dans un sac ou sur une surface molle. Survolez **Limits** dans la fenêtre contextuelle pour en savoir plus.
 
 ## Sleepless face aux alternatives
 

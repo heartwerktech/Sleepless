@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thermal protection on AC or battery. A SoC temperature limit (60–95 °C or Off, default
   80 °C, the mean of the hottest 60% of CPU die sensors) and a macOS thermal-state limit
   (Fair / Serious / Critical / Off, default Serious) turn Sleepless off and refuse to turn
-  it on while tripped. The popover shows a 30-minute temperature graph and a risk badge
-  that explains, on hover, that the limits are best-effort.
+  it on while tripped. Hover the Limits badge to see the risk level and precautions.
+- The temperature and CPU usage graphs share a 30-minute timeline. CPU usage is
+  the percentage of time spent busy across all cores, sampled every 15 seconds.
 - A watchdog starts before lid-closed mode. If the app exits or its lease goes stale
   for 2 minutes, the watchdog retries `pmset -a disablesleep 0` until it confirms restoration.
 
@@ -30,9 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The auto-off timer is a slider with Off / 15m / 30m / 1h / 2h / 4h / 8h.
 - The menu-bar icon shows a steaming outline cup while awake and a solid steaming cup
   while lid-closed mode is on.
-- Choose Blue or Gray in the popover footer. Sleepless remembers the appearance.
-- The glass popover groups the two switches and shows the live temperature
-  separately from the cutoff. Click a slider label to jump to that setting.
+- The popover opens with both switches, graphs, thermal limits and any active countdown.
+  Expand **Settings** for the timer, battery cutoff, both thermal limits, Blue or Gray
+  appearance, launch at login and Quit. Sleepless remembers the appearance.
+  Click a slider label to jump to that setting.
   Shorter displays get a compact layout. Reduce Motion replaces spring effects with fades.
 
 ## [1.2.7] - 2026-06-03

@@ -65,7 +65,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 | 💻 | **Allow lid closed** | Opt-in second switch for `pmset disablesleep`. |
 | ⏲️ | **Auto-off timer** | Off, 15m, 30m, 1h, 2h, 4h or 8h with a live countdown, then off. |
 | 🔋 | **Battery floor** | Auto-off at 5–50% on battery (default 15%). |
-| 🌡️ | **Thermal protection** | Auto-off at a SoC temperature limit (60–95 °C, default 80 °C) or a macOS thermal state (default Serious). Shows a 30-minute temperature graph. |
+| 🌡️ | **Thermal protection** | Auto-off at a SoC temperature limit (60–95 °C, default 80 °C) or a macOS thermal state (default Serious). Shows temperature and overall CPU usage over the last 30 minutes. |
 | 🪫 | **Low Power Mode** | Steps aside when LPM is on, on battery. |
 | 🛟 | **Crash recovery** | A watchdog retries if lid mode stays on after a crash or freeze. |
 | 🖥️ | **No dongle** | Lid closed, on battery. No monitor, no HDMI plug. |
@@ -75,7 +75,7 @@ Then click the cup in the menu bar, turn on **Allow lid closed**, and close the 
 **Menu-bar glyph:** cup on saucer = off · steaming cup = awake · solid steaming cup = lid closed allowed · plus a dot = lid closed on battery (auto-off live).
 
 > [!WARNING]
-> Thermal protection is a best-effort safety net, not a guarantee. You are responsible for ventilation and safe limits: never run lid-closed in a bag or on a soft surface. Hover the risk badge in the popover for details.
+> Thermal protection is a best-effort safety net, not a guarantee. You are responsible for ventilation and safe limits: never run lid-closed in a bag or on a soft surface. Hover over **Limits** in the popover for details.
 
 ## Sleepless vs the alternatives
 

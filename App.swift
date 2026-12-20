@@ -71,10 +71,29 @@ private func thermalStateStopDisplay(_ level: Int) -> (label: String, color: NSC
     }
 }
 
+private func cpuTicks() -> [integer_t]? {
+    let host = mach_host_self()
+    defer { mach_port_deallocate(mach_task_self_, host) }
+    var count = mach_msg_type_number_t(CPU_STATE_MAX)
+    var ticks = [integer_t](repeating: 0, count: Int(count))
+    guard host_statistics(host, HOST_CPU_LOAD_INFO, &ticks, &count) == KERN_SUCCESS,
+          count == CPU_STATE_MAX else { return nil }
+    return ticks
+}
+
+private func cpuUsage(from previous: [integer_t]?, to current: [integer_t]?) -> Double? {
+    guard let previous, let current else { return nil }
+    // Mach reports cumulative 32-bit counters summed across all cores. Each can wrap independently.
+    let delta = zip(current, previous).map { Double(UInt32(bitPattern: $0 &- $1)) }
+    let total = delta.reduce(0, +)
+    return total > 0 ? 100 * (total - delta[Int(CPU_STATE_IDLE)]) / total : nil
+}
+
 private struct ThermalSample {
     let date: Date
     let tempC: Double?
     let state: ProcessInfo.ThermalState
+    let cpuPercent: Double?
 
     var isFresh: Bool {
         let age = -date.timeIntervalSinceNow
@@ -415,105 +434,30 @@ private final class Backdrop: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        let base = gray ? NSColor(white: 0.105, alpha: 1) : NSColor(srgbRed: 0.09, green: 0.17, blue: 0.29, alpha: 1)
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
-            base.setFill()
-            bounds.fill()
-            return
-        }
-        if gray {
-            let top = NSColor(srgbRed: 0.27, green: 0.28, blue: 0.30, alpha: 0.86)
-            NSGradient(starting: top, ending: base)?.draw(in: bounds, angle: 68)
-            return
-        }
-        let sky = NSColor(srgbRed: 0.26, green: 0.39, blue: 0.63, alpha: 0.95)
-        NSGradient(starting: sky, ending: base)?.draw(in: bounds, angle: 76)
-        let transform = AffineTransform(scaleByX: bounds.width, byY: bounds.height)
-        let wave = NSBezierPath()
-        wave.move(to: NSPoint(x: 0.88, y: -0.02))
-        wave.curve(to: NSPoint(x: -0.06, y: 0.68), controlPoint1: NSPoint(x: 1.36, y: 0.19),
-                   controlPoint2: NSPoint(x: 0.12, y: 0.31))
-        wave.line(to: NSPoint(x: -0.06, y: 0.82))
-        wave.curve(to: NSPoint(x: 0.94, y: -0.02), controlPoint1: NSPoint(x: 0.16, y: 0.32),
-                   controlPoint2: NSPoint(x: 1.34, y: 0.24))
-        wave.close()
-        wave.transform(using: transform)
-        let violet = NSColor(srgbRed: 0.55, green: 0.48, blue: 1, alpha: 1)
-        NSGradient(colors: [brandAccentSoft, brandAccent, violet, .systemCyan, brandAccent])?.draw(in: wave, angle: 90)
-        let arc = NSBezierPath()
-        arc.move(to: NSPoint(x: -0.08, y: 0.62))
-        arc.curve(to: NSPoint(x: 1.1, y: 0.22), controlPoint1: NSPoint(x: 0.22, y: 0.23),
-                  controlPoint2: NSPoint(x: 0.77, y: 0.45))
-        arc.line(to: NSPoint(x: 1.1, y: 0.77))
-        arc.curve(to: NSPoint(x: -0.08, y: 0.67), controlPoint1: NSPoint(x: 0.74, y: 0.52),
-                  controlPoint2: NSPoint(x: 0.12, y: 0.4))
-        arc.close()
-        arc.transform(using: transform)
-        NSGradient(starting: brandAccent.withAlphaComponent(0.35), ending: .systemBlue)?.draw(in: arc, angle: 65)
-        brandAccentSoft.withAlphaComponent(0.48).setStroke()
-        arc.lineWidth = 1.1
-        arc.stroke()
+        let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        let top = gray ? NSColor(white: 0.19, alpha: solid ? 1 : 0.91)
+            : NSColor(srgbRed: 0.14, green: 0.24, blue: 0.40, alpha: solid ? 1 : 0.94)
+        let base = gray ? NSColor(white: 0.115, alpha: 1)
+            : NSColor(srgbRed: 0.055, green: 0.11, blue: 0.21, alpha: 1)
+        NSGradient(starting: top, ending: base)?.draw(in: bounds, angle: 78)
     }
 }
 
-private final class CardView: NSVisualEffectView {
-    private var tracking: NSTrackingArea?
+private final class CardView: NSView {
     override var isFlipped: Bool { true }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        material = .popover
-        blendingMode = .withinWindow
-        state = .active
         wantsLayer = true
         layer?.masksToBounds = true
-        layer?.cornerRadius = 16
+        layer?.cornerRadius = 14
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.borderColor = glassText.withAlphaComponent(0.27).cgColor
-        addSubview(Tint(frame: bounds))
+        layer?.borderWidth = 0.5
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.13).cgColor
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.065).cgColor
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
-
-    private final class Tint: NSView {
-        override var isFlipped: Bool { true }
-        override func draw(_ dirtyRect: NSRect) {
-            let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            if usesGrayGlass {
-                let light = NSColor(white: 0.40, alpha: solid ? 1 : 0.43)
-                let shade = NSColor(white: 0.19, alpha: solid ? 1 : 0.58)
-                NSGradient(starting: light, ending: shade)?.draw(in: bounds, angle: 56)
-                return
-            }
-            let light = NSColor(srgbRed: 0.23, green: 0.35, blue: 0.57, alpha: solid ? 1 : 0.88)
-            let shade = NSColor(srgbRed: 0.06, green: 0.15, blue: 0.31, alpha: solid ? 1 : 0.9)
-            NSGradient(starting: light, ending: shade)?.draw(in: bounds, angle: 53)
-            if !solid {
-                let tint = (superview?.frame.midY ?? 0) < 240 ? NSColor.systemPurple : NSColor.systemCyan
-                NSGradient(starting: tint.withAlphaComponent(0.22), ending: tint.withAlphaComponent(0))?
-                    .draw(in: bounds, relativeCenterPosition: NSPoint(x: -1, y: -0.5))
-            }
-        }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                  owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        layer?.borderColor = (usesGrayGlass ? NSColor.white : brandAccentSoft).withAlphaComponent(0.75).cgColor
-        subviews.first(where: { $0 is NSImageView })?.play("transform.rotation.z", [0, -0.16, 0.09, 0])
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        layer?.borderColor = glassText.withAlphaComponent(0.27).cgColor
-    }
 }
 
 private final class SwitchRow: NSView {
@@ -526,15 +470,13 @@ private final class SwitchRow: NSView {
         title = NSTextField(labelWithString: label)
         super.init(frame: frame)
         wantsLayer = true
-        icon.frame = NSRect(x: 12, y: (bounds.height - 27) / 2, width: 27, height: 27)
-        icon.wantsLayer = true
-        icon.layer?.cornerRadius = 13.5
+        icon.frame = NSRect(x: 13, y: (bounds.height - 20) / 2, width: 20, height: 20)
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        icon.contentTintColor = .white
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
         addSubview(icon)
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
-        title.frame = NSRect(x: 46, y: (bounds.height - 18) / 2, width: bounds.width - 110, height: 18)
+        title.font = .systemFont(ofSize: 14, weight: .medium)
+        title.textColor = .white
+        title.frame = NSRect(x: 40, y: (bounds.height - 18) / 2, width: bounds.width - 104, height: 18)
         addSubview(title)
         toggle.target = target
         toggle.action = action
@@ -571,22 +513,15 @@ private final class SwitchRow: NSView {
     }
 
     func updateColors() {
-        let on = active == true
-        let bright = on && !usesGrayGlass
-        toggle.appearance = bright ? NSAppearance(named: .aqua) : nil
-        let fill = bright ? NSColor(srgbRed: 0.89, green: 0.94, blue: 1, alpha: 0.98) : NSColor.white.withAlphaComponent(0.09)
-        layer?.backgroundColor = on ? fill.cgColor : nil
-        title.textColor = bright ? NSColor(srgbRed: 0.08, green: 0.18, blue: 0.33, alpha: 1) : .white
-        let accent = usesGrayGlass ? NSColor.white.withAlphaComponent(0.24) : brandAccent
-        let idle = usesGrayGlass ? NSColor.white.withAlphaComponent(0.13) : glassText.withAlphaComponent(0.19)
-        icon.layer?.backgroundColor = (on ? accent : idle).cgColor
+        let accent: NSColor = usesGrayGlass ? .white : brandAccentSoft
+        icon.contentTintColor = active == true ? accent : .white.withAlphaComponent(0.55)
     }
 }
 
 private final class HairlineView: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = glassText.withAlphaComponent(0.21).cgColor
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.13).cgColor
     }
 }
 
@@ -754,7 +689,7 @@ private final class PillBadge: NSView {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         layer?.backgroundColor = pillColor.withAlphaComponent(dark ? 0.16 : 0.12).cgColor
         layer?.borderColor = pillColor.withAlphaComponent(dark ? 0.32 : 0.24).cgColor
-        layer?.borderWidth = 1
+        layer?.borderWidth = 0.5
         layer?.cornerRadius = frame.height / 2
     }
 }
@@ -778,7 +713,7 @@ private final class SliderCell: NSSliderCell {
         if controlView?.usesGrayGlass == true {
             NSGradient(starting: .init(white: 0.62, alpha: 1), ending: .init(white: 0.88, alpha: 1))?.draw(in: fill, angle: 0)
         } else {
-            NSGradient(starting: .systemBlue, ending: brandAccentSoft)?.draw(in: fill, angle: 0)
+            NSGradient(starting: brandAccent, ending: brandAccentSoft)?.draw(in: fill, angle: 0)
         }
         NSColor.white.withAlphaComponent(0.56).setFill()
         for i in 0..<ticks {
@@ -892,211 +827,164 @@ private func fractionalStopIndex(for value: Double, numericStops: [Int]) -> Doub
     return Double(numericStops.count - 1)
 }
 
-// MARK: - 30-Minute Thermal History Sparkline Graph
+// MARK: - 30-minute temperature and CPU history
 private final class ThermalGraphView: NSView {
     private var samples: [ThermalSample] = []
     private var cutoffTempC = thermalDefaultTemp
     private let reading = NSTextField(labelWithString: "")
-    private let state = NSTextField(labelWithString: "")
+    private let cpuReading = NSTextField(labelWithString: "")
+    private let cpuColor = NSColor(srgbRed: 0.76, green: 0.70, blue: 1, alpha: 1)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        reading.font = .monospacedDigitSystemFont(ofSize: 26, weight: .medium)
-        reading.textColor = .white
-        state.font = .systemFont(ofSize: 11.5, weight: .medium)
         addSubview(reading)
-        addSubview(state)
+        addSubview(cpuReading)
+        cpuReading.toolTip = "CPU usage across all cores"
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
+    private var rowHeight: CGFloat { (bounds.height - 22) / 2 }
+
     func update(samples: [ThermalSample], cutoff: Int, liveState: ProcessInfo.ThermalState) {
-        let fresh = samples.last?.isFresh == true ? samples.last?.tempC : nil
-        let value = fresh.map { String(format: "%.0f°C", $0) } ?? "—"
-        let (name, color) = thermalDisplay(liveState)
-        if reading.stringValue != value {
-            let text = NSMutableAttributedString(string: value)
-            if fresh != nil {
-                text.addAttribute(.font, value: NSFont.systemFont(ofSize: 17, weight: .medium),
-                                  range: NSRange(location: text.length - 2, length: 2))
-            }
-            reading.attributedStringValue = text
-            reading.sizeToFit()
-            reading.setFrameOrigin(NSPoint(x: 8, y: bounds.height - 37))
-            reading.play("transform.translation.y", [0, 2.5, -0.75, 0])
-        }
-        state.stringValue = "• \(name)"
-        state.textColor = color
-        state.sizeToFit()
-        state.setFrameOrigin(NSPoint(x: reading.frame.maxX + 4, y: bounds.height - 28))
-        self.samples = samples
+        let start = Date().addingTimeInterval(-thermalHistoryWindow)
+        self.samples = samples.filter { $0.date >= start }
         cutoffTempC = cutoff
+        let live = samples.last?.isFresh == true ? samples.last : nil
+        let (name, color) = thermalDisplay(liveState)
+
+        func header(_ field: NSTextField, _ value: Double?, unit: String, title: String, top: CGFloat) {
+            let number = value.map { String(format: "%.0f", $0) } ?? "—"
+            let text = NSMutableAttributedString(string: number, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 22, weight: .medium),
+                .foregroundColor: NSColor.white
+            ])
+            if value != nil {
+                text.append(NSAttributedString(string: unit, attributes: [
+                    .font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: NSColor.white
+                ]))
+            }
+            text.append(NSAttributedString(string: "  \(title)", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: glassText
+            ]))
+            if field === reading {
+                text.append(NSAttributedString(string: "  ·  \(name)", attributes: [
+                    .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: color
+                ]))
+            }
+            field.attributedStringValue = text
+            field.sizeToFit()
+            field.setFrameOrigin(NSPoint(x: 11, y: top - 33))
+        }
+        header(reading, live?.tempC, unit: "°C", title: "SoC", top: bounds.height)
+        header(cpuReading, live?.cpuPercent, unit: "%", title: "CPU usage", top: bounds.height - rowHeight)
         needsDisplay = true
     }
 
-    override var isFlipped: Bool { false }
-
     override func draw(_ dirtyRect: NSRect) {
-        let bounds = self.bounds
-        let bgPath = NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11)
-        let inset = usesGrayGlass ? NSColor.black.withAlphaComponent(0.24)
-            : NSColor(srgbRed: 0.02, green: 0.09, blue: 0.20, alpha: 0.38)
-        inset.setFill()
-        bgPath.fill()
-        glassText.withAlphaComponent(0.15).setStroke()
-        bgPath.lineWidth = 1
-        bgPath.stroke()
-
-        let padL: CGFloat = 36
-        let padR: CGFloat = 12
-        let padT: CGFloat = 43
-        let stripH: CGFloat = 2.5
-        let stripY: CGFloat = 21
-        let padB: CGFloat = 30
-        let plotW = max(bounds.width - padL - padR, 1)
-        let plotH = max(bounds.height - padT - padB, 1)
-
-        // Tightly auto-scale vertical axis around observed temperatures + active cutoff threshold.
-        let temps = samples.compactMap(\.tempC)
-        var allVals = temps
-        if cutoffTempC > 0 { allVals.append(Double(cutoffTempC)) }
-        let rawMin = allVals.min() ?? 40.0
-        let rawMax = allVals.max() ?? 85.0
-        var minY = floor(rawMin - 2.0)
-        var maxY = ceil(rawMax + 2.0)
-        if maxY - minY < 8.0 {
-            let mid = (minY + maxY) / 2.0
-            minY = floor(mid - 4.0)
-            maxY = ceil(mid + 4.0)
-        }
-        minY = max(0.0, minY)
-
-        func yFor(_ temp: Double) -> CGFloat {
-            let clamped = min(max(temp, minY), maxY)
-            let norm = (clamped - minY) / max(maxY - minY, 1)
-            return padB + CGFloat(norm) * plotH
-        }
-
-        // Fixed 30-minute horizontal window (30m ago -> now).
-        let now = Date()
-        let windowStart = now.addingTimeInterval(-thermalHistoryWindow)
-        let validSamples = samples.compactMap { s -> (Date, Double)? in
-            guard let t = s.tempC else { return nil }
-            return (s.date, t)
-        }
+        let start = Date().addingTimeInterval(-thermalHistoryWindow)
+        let left: CGFloat = 44
+        let right = bounds.width - 15
         func xFor(_ date: Date) -> CGFloat {
-            let elapsed = date.timeIntervalSince(windowStart)
-            let norm = min(max(elapsed / thermalHistoryWindow, 0), 1)
-            return padL + CGFloat(norm) * plotW
+            let fraction = date.timeIntervalSince(start) / thermalHistoryWindow
+            return left + min(max(fraction, 0), 1) * (right - left)
         }
-
-        // Dynamic min/max Y-axis gridlines + subtle midpoint line
-        let axisColor = glassText.withAlphaComponent(0.9)
-        let axisAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .regular),
-            .foregroundColor: axisColor
-        ]
-        let gridColor = brandAccentSoft.withAlphaComponent(0.23)
-        for refTemp in [minY, (minY + maxY) / 2.0, maxY] {
-            let y = yFor(refTemp)
-            let grid = NSBezierPath()
-            grid.setLineDash([3, 4], count: 2, phase: 0)
-            grid.move(to: NSPoint(x: padL, y: y))
-            grid.line(to: NSPoint(x: bounds.width - padR, y: y))
-            gridColor.setStroke()
-            grid.lineWidth = 0.75
-            grid.stroke()
-        }
-        // Left-side min and max degree labels (right-aligned neatly inside padL)
-        let minLbl = "\(Int(minY))°" as NSString
-        let minW = minLbl.size(withAttributes: axisAttrs).width
-        minLbl.draw(at: NSPoint(x: padL - minW - 6, y: yFor(minY) - 5.5), withAttributes: axisAttrs)
-        let maxLbl = "\(Int(maxY))°" as NSString
-        let maxW = maxLbl.size(withAttributes: axisAttrs).width
-        maxLbl.draw(at: NSPoint(x: padL - maxW - 6, y: yFor(maxY) - 5.5), withAttributes: axisAttrs)
 
         let legend: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: glassText
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: glassText.withAlphaComponent(0.82)
         ]
-        ("30 min ago" as NSString).draw(at: NSPoint(x: 10, y: 5), withAttributes: legend)
-        let nowStr = "Now" as NSString
-        let nowW = nowStr.size(withAttributes: legend).width
-        nowStr.draw(at: NSPoint(x: bounds.width - padR - nowW, y: 5), withAttributes: legend)
-        let latest = samples.last
-        let liveTemp = latest?.isFresh == true ? latest?.tempC : nil
-        if let peak = temps.max() {
-            let peakStr = String(format: "Peak %.0f°C", peak) as NSString
-            let x = bounds.width - padR - peakStr.size(withAttributes: legend).width
-            peakStr.draw(at: NSPoint(x: x, y: bounds.height - 28), withAttributes: legend)
-        }
-
-        // macOS ProcessInfo.thermalState timeline strip directly beneath the plot
-        let stripBg = NSBezierPath(roundedRect: NSRect(x: padL, y: stripY, width: plotW, height: stripH),
-                                   xRadius: 2, yRadius: 2)
-        glassText.withAlphaComponent(0.1).setFill()
-        stripBg.fill()
-        if !samples.isEmpty {
-            NSGraphicsContext.saveGraphicsState()
-            stripBg.addClip()
-            for (idx, s) in samples.enumerated() {
-                let x0 = xFor(s.date)
-                let x1 = (idx + 1 < samples.count) ? xFor(samples[idx + 1].date) : (padL + plotW)
-                let segW = max(x1 - x0, 2.0)
-                let (_, stateColor) = thermalDisplay(s.state)
-                stateColor.withAlphaComponent(0.61).setFill()
-                NSRect(x: x0, y: stripY, width: segW, height: stripH).fill()
+        let axis: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular),
+            .foregroundColor: glassText.withAlphaComponent(0.76)
+        ]
+        func plot(_ key: KeyPath<ThermalSample, Double?>, top: CGFloat, color: NSColor, unit: String) {
+            let isTemp = key == \.tempC
+            let values = samples.compactMap { $0[keyPath: key] }
+            let peak = values.max()
+            if let peak, values.count > 1 {
+                let label = (String(format: "Peak %.0f", peak) + unit) as NSString
+                label.draw(at: NSPoint(x: right - label.size(withAttributes: legend).width, y: top - 28),
+                           withAttributes: legend)
             }
-            NSGraphicsContext.restoreGraphicsState()
-        }
 
-        // Temperature curve + area fill (always consistent brandAccentSoft color)
-        if !validSamples.isEmpty {
-            let points = validSamples.map { NSPoint(x: xFor($0.0), y: yFor($0.1)) }
-            let lineColor = brandAccentSoft
+            var low = 0.0, high = 100.0
+            if isTemp {
+                let limit = cutoffTempC > 0 ? Double(cutoffTempC) : peak ?? 85
+                low = max(0, floor((min(values.min() ?? 40, limit) - 2) / 5) * 5)
+                high = max(low + 10, limit, ceil(((peak ?? 0) + 2) / 5) * 5)
+            }
+            let bottom = top - rowHeight + (isTemp ? 9 : 5)
+            func yFor(_ value: Double) -> CGFloat {
+                bottom + (value - low) / (high - low) * (top - 42 - bottom)
+            }
+            for value in [low, high] {
+                let y = yFor(value)
+                let label = "\(Int(value))\(isTemp ? "°" : "%")" as NSString
+                label.draw(at: NSPoint(x: left - 6 - label.size(withAttributes: axis).width, y: y - 6),
+                           withAttributes: axis)
+                NSColor.white.withAlphaComponent(0.11).setFill()
+                NSRect(x: left, y: y, width: right - left, height: 0.5).fill()
+            }
 
-            if points.count >= 2 {
+            if isTemp && cutoffTempC > 0 {
                 let line = NSBezierPath()
-                line.move(to: points[0])
-                for p in points.dropFirst() { line.line(to: p) }
+                let y = yFor(Double(cutoffTempC))
+                line.move(to: NSPoint(x: left, y: y))
+                line.line(to: NSPoint(x: right, y: y))
+                line.setLineDash([4, 4], count: 2, phase: 0)
+                thermalCutoffRisk(cutoffTempC).color.withAlphaComponent(0.75).setStroke()
+                line.stroke()
+            }
 
+            // Don't join the two sides of a missing reading or a sleep interval.
+            var points: [NSPoint] = []
+            func strokeSegment() {
+                guard points.count > 1, let first = points.first, let last = points.last else { return }
+                let line = NSBezierPath()
+                line.move(to: first)
+                for point in points.dropFirst() { line.line(to: point) }
                 let area = line.copy() as! NSBezierPath
-                area.line(to: NSPoint(x: points.last!.x, y: padB))
-                area.line(to: NSPoint(x: points.first!.x, y: padB))
+                area.line(to: NSPoint(x: last.x, y: bottom))
+                area.line(to: NSPoint(x: first.x, y: bottom))
                 area.close()
-                let grad = NSGradient(starting: lineColor.withAlphaComponent(0.32),
-                                      ending: lineColor.withAlphaComponent(0.01))
-                grad?.draw(in: area, angle: -90)
-
-                lineColor.setStroke()
-                line.lineWidth = 1.75
+                NSGradient(starting: color.withAlphaComponent(0.26), ending: color.withAlphaComponent(0.01))?
+                    .draw(in: area, angle: -90)
+                color.setStroke()
+                line.lineWidth = 1.65
                 line.lineJoinStyle = .round
                 line.lineCapStyle = .round
                 line.stroke()
             }
 
-            // Live dot at latest reading
-            if liveTemp != nil, let last = points.last {
-                lineColor.withAlphaComponent(0.2).setFill()
-                NSBezierPath(ovalIn: NSRect(x: last.x - 6, y: last.y - 6, width: 12, height: 12)).fill()
-                let dot = NSBezierPath(ovalIn: NSRect(x: last.x - 2.75, y: last.y - 2.75, width: 5.5, height: 5.5))
-                lineColor.setFill()
-                dot.fill()
+            for (i, sample) in samples.enumerated() {
+                let value = sample[keyPath: key]
+                if value == nil || (i > 0 && sample.date.timeIntervalSince(samples[i - 1].date) > 2 * thermalSampleInterval) {
+                    strokeSegment()
+                    points.removeAll(keepingCapacity: true)
+                }
+                let x = xFor(sample.date)
+                if let value { points.append(NSPoint(x: x, y: yFor(value))) }
+                if isTemp {
+                    let end = sample.date.addingTimeInterval(thermalSampleInterval)
+                    let next = i + 1 < samples.count ? min(end, samples[i + 1].date) : end
+                    thermalDisplay(sample.state).color.withAlphaComponent(0.6).setFill()
+                    NSRect(x: x.rounded(), y: bottom - 6, width: max(xFor(next).rounded() - x.rounded(), 1), height: 2).fill()
+                }
+            }
+            strokeSegment()
+            if samples.last?.isFresh == true, let last = points.last {
+                color.withAlphaComponent(0.2).setFill()
+                NSBezierPath(ovalIn: NSRect(x: last.x - 5.5, y: last.y - 5.5, width: 11, height: 11)).fill()
+                color.setFill()
+                NSBezierPath(ovalIn: NSRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)).fill()
             }
         }
 
-        // Dashed horizontal cutoff threshold line (colored by risk level; no overlapping text tag)
-        if cutoffTempC > 0 {
-            let riskColor = thermalCutoffRisk(cutoffTempC).color
-            let ty = yFor(Double(cutoffTempC))
-            let dash = NSBezierPath()
-            dash.move(to: NSPoint(x: padL, y: ty))
-            dash.line(to: NSPoint(x: bounds.width - padR, y: ty))
-            let pattern: [CGFloat] = [4, 3]
-            dash.setLineDash(pattern, count: 2, phase: 0)
-            riskColor.withAlphaComponent(0.88).setStroke()
-            dash.lineWidth = 1.15
-            dash.stroke()
-        }
+        plot(\.tempC, top: bounds.height, color: brandAccentSoft, unit: "°C")
+        plot(\.cpuPercent, top: bounds.height - rowHeight, color: cpuColor, unit: "%")
+        ("30 min ago" as NSString).draw(at: NSPoint(x: left, y: 6), withAttributes: legend)
+        let now = "Now" as NSString
+        now.draw(at: NSPoint(x: right - now.size(withAttributes: legend).width, y: 6), withAttributes: legend)
     }
 }
 
@@ -1113,6 +1001,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
     private let thermalSensor = ThermalSensor()
     private var thermalHistory: [ThermalSample] = []
+    private var previousCPUTicks = cpuTicks()
     private var ownsLidDisable = false       // true when THIS process enabled pmset disablesleep
 
     private let offGlyph = makeCupGlyph(.off)
@@ -1124,8 +1013,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var headerMark: NSImageView!
     private var headerStatus: NSTextField!
+    private var countdownLabel: NSTextField!
     private var masterSwitch: SwitchRow!
     private var lidSwitch: SwitchRow!
+    private var settingsButton: NSButton!
+    private var settings: CardView!
 
     // Unified slider controls
     private var timerSlider: MarkedSlider!
@@ -1317,21 +1209,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchdog = nil
     }
 
-    // MARK: - Popover UI (Modern Liquid Glass + Unified Slider Cards)
+    // MARK: - Popover UI
     private func makeContentController(maxHeight: CGFloat) -> NSViewController {
+        availableHeight = maxHeight
         let w = popoverWidth
         let pad: CGFloat = 14
         let contentW = w - pad * 2
         let ci: CGFloat = 13
         let cw = contentW - ci * 2
-        let compact = maxHeight < 665
-        let headerH: CGFloat = compact ? 39 : 46
-        let rowH: CGFloat = compact ? 39 : 45
-        let sliderH: CGFloat = compact ? 68 : 78
-        let gap: CGFloat = compact ? 6 : 9
-        let graphH: CGFloat = compact ? 92 : 108
-        let footerH: CGFloat = compact ? 38 : 46
-        let inset: CGFloat = compact ? 6 : 11
+        let compact = maxHeight < 758
+        let headerH: CGFloat = compact ? 38 : 44
+        let rowH: CGFloat = compact ? 36 : 40
+        let sliderH: CGFloat = compact ? 64 : 72
+        let gap: CGFloat = compact ? 6 : 10
+        let graphH: CGFloat = compact ? 166 : 190
+        let footerH: CGFloat = compact ? 36 : 44
         let root = Backdrop(frame: NSRect(x: 0, y: 0, width: w, height: 0))
         root.gray = UserDefaults.standard.object(forKey: grayGlassKey) as? Bool ?? false
         root.wantsLayer = true
@@ -1343,9 +1235,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let title = makeLabel("Sleepless", font: .systemFont(ofSize: 16, weight: .semibold), color: .white)
         title.frame = NSRect(x: pad + 29, y: headerH / 2 - 10, width: 130, height: 21)
         root.addSubview(title)
-        headerStatus = makeLabel("", font: .systemFont(ofSize: 12, weight: .semibold), color: .white)
-        headerStatus.frame.origin.y = headerH / 2 - 9
+        headerStatus = makeLabel("", font: .systemFont(ofSize: 12, weight: .medium), color: .white)
+        headerStatus.frame.origin.y = headerH / 2 - 11
         root.addSubview(headerStatus)
+        countdownLabel = makeLabel("", font: .monospacedDigitSystemFont(ofSize: 12, weight: .medium), color: brandAccentSoft)
+        countdownLabel.frame = NSRect(x: 136, y: headerH / 2 - 8, width: 110, height: 17)
+        countdownLabel.alignment = .right
+        countdownLabel.setAccessibilityLabel("Auto-off countdown")
+        root.addSubview(countdownLabel)
 
         var y = headerH
         func makeCard(height: CGFloat) -> CardView {
@@ -1356,7 +1253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         func divider(_ card: CardView, at y: CGFloat) {
-            let line = HairlineView(frame: NSRect(x: ci, y: y, width: cw, height: 1))
+            let line = HairlineView(frame: NSRect(x: ci, y: y, width: cw, height: 0.5))
             line.wantsLayer = true
             card.addSubview(line)
         }
@@ -1372,25 +1269,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switches.addSubview(lidSwitch)
         divider(switches, at: rowH)
 
-        func heading(_ text: String, icon: String?, in card: CardView, at top: CGFloat) {
-            if let icon {
-                let image = NSImageView(frame: NSRect(x: ci, y: top, width: 17, height: 18))
-                image.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-                image.contentTintColor = glassText
-                card.addSubview(image)
-            }
-            let font = NSFont.systemFont(ofSize: icon == nil ? 13 : 14, weight: icon == nil ? .medium : .semibold)
-            let label = makeLabel(text, font: font, color: .white)
-            label.sizeToFit()
-            label.setFrameOrigin(NSPoint(x: ci + (icon == nil ? -1 : 22), y: top + (18 - label.frame.height) / 2))
-            card.addSubview(label)
-        }
+        let history = makeCard(height: graphH)
+        thermalGraph = ThermalGraphView(frame: history.bounds)
+        history.addSubview(thermalGraph)
 
-        func slider(_ text: String, icon: String? = nil, in card: CardView, at top: CGFloat,
-                    value: Int, range: ClosedRange<Int>, snapped: Bool = true,
+        let footerY = y - gap + footerH / 2
+        settingsButton = NSButton(title: "Settings", target: self, action: #selector(toggleSettings))
+        settingsButton.isBordered = false
+        settingsButton.font = .systemFont(ofSize: 13, weight: .medium)
+        settingsButton.contentTintColor = .white
+        settingsButton.imagePosition = .imageTrailing
+        settingsButton.frame = NSRect(x: pad, y: footerY - 14, width: 84, height: 28)
+        root.addSubview(settingsButton)
+
+        thermalLiveBadge = PillBadge(frame: NSRect(x: 0, y: footerY - 10, width: 0, height: 20))
+        thermalLiveBadge.hoverMessage = "Thermal cutoffs are a best-effort safety net, not a guarantee. Keeping your Mac awake—especially with the lid closed—can trap heat and wear the battery or display. You are responsible for ventilation, never running lid-closed in a bag or on soft surfaces, and choosing safe limits."
+        root.addSubview(thermalLiveBadge)
+
+        y = footerY + footerH / 2
+        let appearanceY = 4 * sliderH + footerH / 2
+        let loginY = appearanceY + footerH
+        let card = makeCard(height: 4 * sliderH + 2 * footerH)
+        settings = card
+        func slider(_ text: String, row: Int, value: Int, range: ClosedRange<Int>, snapped: Bool = true,
                     captions: [String], action: Selector) -> (MarkedSlider, NSTextField) {
-            heading(text, icon: icon, in: card, at: top)
+            let top = CGFloat(row) * sliderH + (sliderH - 58) / 2
+            let label = makeLabel(text, font: .systemFont(ofSize: 13, weight: .medium), color: .white)
+            label.frame = NSRect(x: ci - 1, y: top, width: cw - 99, height: 18)
+            card.addSubview(label)
             let output = makeLabel("", font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold), color: .white)
             output.alignment = .right
             output.frame = NSRect(x: contentW - ci - 98, y: top, width: 99, height: 18)
@@ -1414,45 +1320,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return (slider, output)
         }
 
-        (timerSlider, timerValueLabel) = slider("Auto-off timer", icon: "timer", in: makeCard(height: sliderH), at: inset,
+        (timerSlider, timerValueLabel) = slider("Auto-off timer", row: 0,
             value: timerStopMinutes.firstIndex(of: autoOffMinutes) ?? 0, range: 0...(timerStopMinutes.count - 1),
             captions: timerStopLabels, action: #selector(timerSliderChanged(_:)))
-        (floorSlider, floorValueLabel) = slider("Low battery cutoff", icon: "battery.25", in: makeCard(height: sliderH), at: inset,
+        (floorSlider, floorValueLabel) = slider("Low battery cutoff", row: 1,
             value: batteryFloorPercent, range: floorMin...floorMax, snapped: false,
             captions: ["\(floorMin)%", "\(floorMax)%"], action: #selector(floorSliderChanged(_:)))
-
-        let graphY = inset + 29
-        let socY = graphY + graphH + gap
-        let stateY = socY + 58 + 2 * gap
-        let thermal = makeCard(height: stateY + 56 + inset)
-        heading("Thermal protection", icon: "thermometer.medium", in: thermal, at: inset + 2)
-        thermalLiveBadge = PillBadge(frame: NSRect(x: 0, y: inset + 1, width: 0, height: 20))
-        thermalLiveBadge.hoverTitle = "Your responsibility"
-        thermalLiveBadge.hoverMessage = "Thermal cutoffs are a best-effort safety net, not a guarantee. Keeping your Mac awake—especially with the lid closed—can trap heat and wear the battery or display. You are responsible for ventilation, never running lid-closed in a bag or on soft surfaces, and choosing safe limits."
-        thermal.addSubview(thermalLiveBadge)
-        thermalGraph = ThermalGraphView(frame: NSRect(x: ci, y: graphY, width: cw, height: graphH))
-        thermal.addSubview(thermalGraph)
-
-        (thermalSlider, thermalValueLabel) = slider("SoC limit", in: thermal, at: socY,
+        (thermalSlider, thermalValueLabel) = slider("SoC limit", row: 2,
             value: thermalStopTemps.firstIndex(of: thermalCutoffTempC) ?? 4, range: 0...(thermalStopTemps.count - 1),
             captions: ["\(thermalStopTemps[0])°C", "Off"], action: #selector(thermalSliderChanged(_:)))
-        divider(thermal, at: stateY - gap - 1)
-        (thermalStateSlider, thermalStateValueLabel) = slider("macOS thermal state", in: thermal, at: stateY,
+        (thermalStateSlider, thermalStateValueLabel) = slider("macOS thermal state", row: 3,
             value: thermalStateStops.firstIndex(of: thermalStateCutoff) ?? 1, range: 0...(thermalStateStops.count - 1),
             captions: thermalStateStops.map { thermalStateStopDisplay($0).label }, action: #selector(thermalStateSliderChanged(_:)))
+        for row in 1...4 { divider(settings, at: CGFloat(row) * sliderH) }
 
-        let footerY = y - gap + footerH / 2
+        let appearance = makeLabel("Appearance", font: .systemFont(ofSize: 13), color: glassText)
+        appearance.frame = NSRect(x: ci - 1, y: appearanceY - 9, width: 100, height: 18)
+        settings.addSubview(appearance)
         let loginLabel = makeLabel("Launch at login", font: .systemFont(ofSize: 13), color: glassText)
-        loginLabel.frame = NSRect(x: pad + 2, y: footerY - 9, width: 100, height: 18)
-        root.addSubview(loginLabel)
+        loginLabel.frame = NSRect(x: ci - 1, y: loginY - 9, width: 100, height: 18)
+        settings.addSubview(loginLabel)
         loginSwitch = NSSwitch()
-        loginSwitch.controlSize = .mini
+        loginSwitch.controlSize = .small
         loginSwitch.target = self
         loginSwitch.action = #selector(loginToggled(_:))
         loginSwitch.setAccessibilityLabel(loginLabel.stringValue)
         let size = loginSwitch.intrinsicContentSize
-        loginSwitch.frame = NSRect(x: pad + 106, y: footerY - size.height / 2, width: size.width, height: size.height)
-        root.addSubview(loginSwitch)
+        loginSwitch.frame = NSRect(x: ci + 103, y: loginY - size.height / 2, width: size.width, height: size.height)
+        settings.addSubview(loginSwitch)
 
         let style = NSSegmentedControl(labels: ["Blue", "Gray"], trackingMode: .selectOne,
                                        target: self, action: #selector(styleChanged(_:)))
@@ -1462,8 +1357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         style.setAccessibilityLabel("Glass appearance")
         style.setToolTip("Blue glass", forSegment: 0)
         style.setToolTip("Neutral gray glass", forSegment: 1)
-        style.frame = NSRect(x: 159, y: footerY - 11, width: 96, height: 22)
-        root.addSubview(style)
+        style.frame = NSRect(x: contentW - ci - 108, y: appearanceY - 11, width: 108, height: 22)
+        settings.addSubview(style)
 
         let quit = NSButton(title: "Quit", target: self, action: #selector(quit))
         quit.isBordered = false
@@ -1472,15 +1367,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         quit.imagePosition = .imageLeading
-        quit.frame = NSRect(x: w - pad - 58, y: footerY - 13, width: 58, height: 26)
-        root.addSubview(quit)
+        quit.frame = NSRect(x: contentW - ci - 54, y: loginY - 13, width: 58, height: 26)
+        settings.addSubview(quit)
 
-        root.frame.size.height = footerY + footerH / 2
+        settings.isHidden = true
+        root.frame.size.height = settings.frame.minY
+        settingsButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        settingsButton.setAccessibilityExpanded(false)
         let vc = NSViewController()
-        if root.frame.height > maxHeight {
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: w, height: maxHeight))
+        if settings.frame.maxY + pad > maxHeight {
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: w, height: min(root.frame.height, maxHeight)))
             scroll.drawsBackground = false
             scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
             scroll.scrollerStyle = .overlay
             scroll.documentView = root
             vc.view = scroll
@@ -1490,6 +1389,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return vc
     }
 
+    @objc private func toggleSettings() {
+        guard let root = settings.superview else { return }
+        let expanded = settings.isHidden
+        settings.isHidden = !expanded
+        settingsButton.image = NSImage(systemSymbolName: expanded ? "chevron.up" : "chevron.down", accessibilityDescription: nil)
+        settingsButton.setAccessibilityExpanded(expanded)
+        let height = expanded ? settings.frame.maxY + settings.frame.minX : settings.frame.minY
+        root.frame.size.height = height
+        popover.contentSize = NSSize(width: popoverWidth, height: min(height, availableHeight))
+        root.scroll(.zero)
+        if expanded { settings.play("opacity", [0, 1], duration: 0.16, delay: 0.04) }
+    }
 
     private func makeLabel(_ s: String, font: NSFont, color: NSColor) -> NSTextField {
         let t = NSTextField(labelWithString: s)
@@ -1502,7 +1413,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func styleChanged(_ sender: NSSegmentedControl) {
-        guard let root = sender.superview as? Backdrop else { return }
+        guard let root = settings.superview as? Backdrop else { return }
         let gray = sender.selectedSegment == 1
         guard gray != root.gray else { return }
         root.gray = gray
@@ -1521,10 +1432,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screen = button.window?.screen ?? NSScreen.main
         let height = (screen?.visibleFrame.height ?? 700) - 26
         if availableHeight != height {
-            availableHeight = height
             let controller = makeContentController(maxHeight: height)
             popover.contentViewController = controller
             popover.contentSize = controller.view.frame.size
+        } else if !settings.isHidden {
+            toggleSettings()
         }
         refresh()
         loginSwitch.state = loginItemEnabled() ? .on : .off
@@ -1535,11 +1447,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         view?.window?.makeKey()
         let root = (view as? NSScrollView)?.documentView ?? view
         root?.scroll(.zero)
-        let cards = root?.subviews.compactMap { $0 as? CardView } ?? []
-        for (i, card) in cards.enumerated() {
-            card.play("transform.translation.y", [6, -1.5, 0.4, 0], delay: Double(i) * 0.035)
-        }
-        headerMark.play("transform.rotation.z", [0, -0.18, 0.12, -0.04, 0], duration: 0.46)
         if keepAwakeTimer != nil { startCountdownTicker() }
         updateTimerLabels()
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -1753,7 +1660,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func appendThermalSample(tempC: Double?, date: Date = Date()) {
         if let last = thermalHistory.last, date < last.date && last.date <= Date() { return }
         let state = ProcessInfo.processInfo.thermalState
-        thermalHistory.append(ThermalSample(date: date, tempC: tempC, state: state))
+        let ticks = cpuTicks()
+        let usage = cpuUsage(from: previousCPUTicks, to: ticks)
+        previousCPUTicks = ticks
+        thermalHistory.append(ThermalSample(date: date, tempC: tempC, state: state, cpuPercent: usage))
         let cutoffDate = date.addingTimeInterval(-thermalHistoryWindow)
         if let firstValid = thermalHistory.firstIndex(where: { $0.date >= cutoffDate }), firstValid > 0 {
             thermalHistory.removeFirst(firstValid)
@@ -1848,11 +1758,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let t = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
                 timerSlider?.displayValue(t, on: timerValueLabel)
                 timerValueLabel?.textColor = brandAccentSoft
+                countdownLabel?.stringValue = "\(t) left"
                 return
             }
         }
         timerSlider?.displayValue(presetText, on: timerValueLabel)
         timerValueLabel?.textColor = .white
+        countdownLabel?.stringValue = ""
     }
 
     // MARK: - Launch at Login
@@ -1949,17 +1861,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func renderThermalUI() {
         let (riskLabel, riskColor) = thermalCutoffRisk(thermalCutoffTempC)
-        let warning = thermalCutoffTempC == 0 || thermalCutoffTempC > 80
-        thermalLiveBadge?.configure(text: riskLabel, color: riskColor, showDot: !warning,
-                                    trailingSymbol: warning ? "exclamationmark.triangle.fill" : "info.circle")
+        let (stateStopLabel, stateStopColor) = thermalStateStopDisplay(thermalStateCutoff)
+        let temp = thermalCutoffTempC > 0 ? "\(thermalCutoffTempC)°C" : "Off"
+        let warning = thermalCutoffTempC == 0 || thermalCutoffTempC > 80 || thermalStateCutoff == 0
         if let badge = thermalLiveBadge {
-            badge.frame.origin.x = thermalGraph.frame.maxX - badge.frame.width
+            let soc = thermalCutoffTempC == 0 ? "SoC off" : temp
+            let state = thermalStateCutoff == 0 ? "State off" : stateStopLabel
+            badge.hoverTitle = thermalStateCutoff == 0 ? "macOS state limit off" : riskLabel
+            badge.configure(text: "Limits  \(soc) · \(state)", color: thermalStateCutoff == 0 ? glassRed : riskColor,
+                            showDot: !warning, trailingSymbol: warning ? "exclamationmark.triangle.fill" : "info.circle")
+            badge.frame.origin.x = settings.frame.maxX - badge.frame.width
         }
 
-        thermalSlider?.displayValue(thermalCutoffTempC > 0 ? "\(thermalCutoffTempC)°C" : "Off", on: thermalValueLabel)
+        thermalSlider?.displayValue(temp, on: thermalValueLabel)
         thermalValueLabel?.textColor = riskColor
 
-        let (stateStopLabel, stateStopColor) = thermalStateStopDisplay(thermalStateCutoff)
         thermalStateSlider?.displayValue(thermalStateCutoff > 0 ? "≥ \(stateStopLabel)" : "Off", on: thermalStateValueLabel)
         thermalStateValueLabel?.textColor = stateStopColor
 
